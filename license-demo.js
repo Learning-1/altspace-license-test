@@ -93,8 +93,6 @@
                 }
                 let message;
                 if (write && owner && !record.active) {
-                    if (new URL(info.url).origin === testWorld && code.value?.trim() === testCode) {
-                    if (new URL(info.url).origin === testWorld && enteredCode?.trim().toUpperCase() === testCode) {
                     const entered = normalizeCode(enteredCode || code.value);
                     const inTestWorld = new URL(info.url).origin === testWorld;
                     if (inTestWorld && entered === normalizeCode(testCode)) {
@@ -104,7 +102,6 @@
                         enteredCode = "";
                         code.value = "";
                     } else {
-                        message = canPlay() ? "Trial · code rejected" : "Locked · code rejected";
                         const state = canPlay() ? "Trial" : "Locked";
                         const reason = !inTestWorld ? "code is for world 31773b" :
                             entered ? "code does not match" : "no code was received";
@@ -143,5 +140,4 @@
         if (!element) return;
         mount(element).catch(error => console.warn("[License demo] Could not mount", error));
     }, { once: true });
-})();
 })();
