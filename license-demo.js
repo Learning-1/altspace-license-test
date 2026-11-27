@@ -7,6 +7,10 @@
     const testCode = "QUEST-DEMO-31773B";
     const trialMilliseconds = 60_000;
 
+    function normalizeCode(value) {
+        return String(value ?? "").toUpperCase().replace(/[\s\-\u2010-\u2015\u2212]/g, "");
+    }
+
     async function mount(element) {
         const scene = BS.Scene.GetInstance();
         await scene.WaitForUnityLoaded();
@@ -91,6 +95,9 @@
                 if (write && owner && !record.active) {
                     if (new URL(info.url).origin === testWorld && code.value?.trim() === testCode) {
                     if (new URL(info.url).origin === testWorld && enteredCode?.trim().toUpperCase() === testCode) {
+                    const entered = normalizeCode(enteredCode || code.value);
+                    const inTestWorld = new URL(info.url).origin === testWorld;
+                    if (inTestWorld && entered === normalizeCode(testCode)) {
                         const activated = { ...record, active: true };
                         await bridge.set(scene, file, JSON.stringify(activated));
                         record = activated;
@@ -98,6 +105,10 @@
                         code.value = "";
                     } else {
                         message = canPlay() ? "Trial · code rejected" : "Locked · code rejected";
+                        const state = canPlay() ? "Trial" : "Locked";
+                        const reason = !inTestWorld ? "code is for world 31773b" :
+                            entered ? "code does not match" : "no code was received";
+                        message = state + " · " + reason;
                     }
                 }
 
@@ -132,4 +143,5 @@
         if (!element) return;
         mount(element).catch(error => console.warn("[License demo] Could not mount", error));
     }, { once: true });
+})();
 })();
