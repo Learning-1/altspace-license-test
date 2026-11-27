@@ -2,7 +2,9 @@
     "use strict";
 
     const product = "paid-snippet-license-demo";
-    const file = "paid_snippet_license_demo_v2";
+    const file = location.hostname === "31773b.worldspace.host"
+    ? "paid_snippet_license_demo_v2_retry1"
+    : "paid_snippet_license_demo_v2";
     const testWorld = "https://31773b.worldspace.host";
     const testCode = "QUEST-DEMO-31773B";
     const trialMilliseconds = 60_000;
