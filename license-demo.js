@@ -2,9 +2,7 @@
     "use strict";
 
     const product = "paid-snippet-license-demo";
-    const file = location.hostname === "31773b.worldspace.host"
-    ? "paid_snippet_license_demo_v2_retry1"
-    : "paid_snippet_license_demo_v2";
+    const file = "paid_snippet_license_demo_v2";
     const testWorld = "https://31773b.worldspace.host";
     const testCode = "QUEST-DEMO-31773B";
     const trialMilliseconds = 60_000;
@@ -38,6 +36,10 @@
         code.placeholder = "Owner activation code";
         code.maxLength = 40;
         code.SetStyles({ width: 365, height: 48, fontSize: 22 });
+        let enteredCode = "";
+        code.OnChange(event => {
+            enteredCode = event.value;
+        });
         const activate = button("Activate test license");
         const refresh = button("Refresh license");
         let busy = false;
@@ -88,9 +90,11 @@
                 let message;
                 if (write && owner && !record.active) {
                     if (new URL(info.url).origin === testWorld && code.value?.trim() === testCode) {
+                    if (new URL(info.url).origin === testWorld && enteredCode?.trim().toUpperCase() === testCode) {
                         const activated = { ...record, active: true };
                         await bridge.set(scene, file, JSON.stringify(activated));
                         record = activated;
+                        enteredCode = "";
                         code.value = "";
                     } else {
                         message = canPlay() ? "Trial · code rejected" : "Locked · code rejected";
