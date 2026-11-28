@@ -2,9 +2,7 @@
     "use strict";
 
     const product = "paid-snippet-license-demo";
-    const file = "paid_snippet_license_demo_api_trial_v1";
     const api = "https://altspace-license-test-api.mljordan2004.workers.dev";
-    const trialMilliseconds = 60_000;
 
     async function licenseRequest(path, payload) {
         const options = payload ? {
@@ -60,7 +58,7 @@
         let plays = 0;
 
         function canPlay() {
-            return Boolean(record && (record.active === true || Date.now() < record.expiresAt));
+            return Boolean(record && (record.active === true || performance.now() < record.deadline));
         }
 
         function showState(message) {
@@ -69,7 +67,7 @@
             status.text = message || (record?.active === true ? "Activated" :
                 demo.enabled ? "Trial" : record ? "Locked" : "Waiting for world owner");
             if (demo.enabled && record.active !== true) {
-                expiryTimer = setTimeout(() => showState(), record.expiresAt - Date.now());
+                expiryTimer = setTimeout(() => showState(), Math.max(0, record.deadline - performance.now()));
             }
         }
 
@@ -91,22 +89,24 @@
                 const world = /^([a-f0-9]{6})\.worldspace\.host$/.exec(host)?.[1];
                 if (!world) throw new Error("Unsupported world address");
                 const payload = { product, world };
-                const license = await licenseRequest("/status?" + new URLSearchParams(payload));
-                const text = await bridge.get(scene, file);
-                const saved = text ? JSON.parse(text) : null;
-                if (saved?.product === product && saved.worldId === info.worldId &&
-                    Number.isFinite(saved.expiresAt)) {
-                    record = { ...saved, active: license.active === true };
-                }
                 const owner = info.canWrite === true;
-                if (license.active === true) record = { active: true };
-                if (!record && owner) {
-                    const trial = { product, worldId: info.worldId, expiresAt: Date.now() + trialMilliseconds };
-                    await bridge.set(scene, file, JSON.stringify(trial));
-                    record = trial;
+                let license = await licenseRequest("/status?" + new URLSearchParams(payload));
+                if (!license.active && license.trialEndsAt == null && owner) {
+                    const challenge = await licenseRequest("/trial/challenge", payload);
+                    license = challenge;
+                    if (challenge.ticket) {
+                        await bridge.set(scene, challenge.file, challenge.nonce);
+                        license = await licenseRequest("/trial/start", { ...payload, ticket: challenge.ticket });
+                    }
+                    if (license.error) throw new Error("Trial verification failed");
+                }
+                if (license.active === true) {
+                    record = { active: true };
+                } else if (Number.isFinite(license.trialEndsAt) && Number.isFinite(license.serverNow)) {
+                    record = { deadline: performance.now() + Math.max(0, license.trialEndsAt - license.serverNow) };
                 }
                 let message;
-                if (write && owner && !record.active) {
+                if (write && owner && record?.active !== true) {
                     const entered = String(enteredCode || code.value || "").trim();
                     if (!entered) {
                         message = "Enter a test code";
