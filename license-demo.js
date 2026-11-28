@@ -57,8 +57,13 @@
         let expiryTimer;
         let plays = 0;
 
+        function remainingTrialTime() {
+            // Some headset runtimes suspend the monotonic clock during sleep.
+            return Math.min(record.monotonicDeadline - performance.now(), record.wallDeadline - Date.now());
+        }
+
         function canPlay() {
-            return Boolean(record && (record.active === true || performance.now() < record.deadline));
+            return Boolean(record && (record.active === true || remainingTrialTime() > 0));
         }
 
         function showState(message) {
@@ -67,7 +72,7 @@
             status.text = message || (record?.active === true ? "Activated" :
                 demo.enabled ? "Trial" : record ? "Locked" : "Waiting for world owner");
             if (demo.enabled && record.active !== true) {
-                expiryTimer = setTimeout(() => showState(), Math.max(0, record.deadline - performance.now()));
+                expiryTimer = setTimeout(() => showState(), Math.max(0, remainingTrialTime()));
             }
         }
 
@@ -103,7 +108,11 @@
                 if (license.active === true) {
                     record = { active: true };
                 } else if (Number.isFinite(license.trialEndsAt) && Number.isFinite(license.serverNow)) {
-                    record = { deadline: performance.now() + Math.max(0, license.trialEndsAt - license.serverNow) };
+                    const remaining = Math.max(0, license.trialEndsAt - license.serverNow);
+                    record = {
+                        monotonicDeadline: performance.now() + remaining,
+                        wallDeadline: Date.now() + remaining
+                    };
                 }
                 let message;
                 if (write && owner && record?.active !== true) {
@@ -141,6 +150,15 @@
                 busy = false;
             }
         }
+
+        function checkAfterWake() {
+            if (!busy && record && record.active !== true) showState();
+        }
+
+        window.addEventListener("focus", checkAfterWake);
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden) checkAfterWake();
+        });
 
         demo.OnClick(() => {
             if (!canPlay()) {
