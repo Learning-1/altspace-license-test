@@ -2,14 +2,22 @@
     "use strict";
 
     const product = "paid-snippet-license-demo";
-    const file = "paid_snippet_license_demo_v2";
-    const testWorld = "https://31773b.worldspace.host";
-    const testCode = "QUEST-DEMO-31773B";
+    const file = "paid_snippet_license_demo_api_trial_v1";
+    const api = "https://altspace-license-test-api.mljordan2004.workers.dev";
     const trialMilliseconds = 60_000;
 
-    function normalizeCode(value) {
-        return String(value ?? "").toUpperCase().replace(/[\s\-\u2010-\u2015\u2212]/g, "");
+    async function licenseRequest(path, payload) {
+        const options = payload ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        } : {};
+        const response = await fetch(api + path, options);
+        const result = await response.json();
+        if (!response.ok && response.status !== 403) throw new Error("License API unavailable");
+        return result;
     }
+
 
     async function mount(element) {
         const scene = BS.Scene.GetInstance();
@@ -79,33 +87,45 @@
                 const info = await bridge.info(scene);
                 if (!info.worldId || !info.url) throw new Error("Published world required");
 
+                const host = new URL(info.url).hostname;
+                const world = /^([a-f0-9]{6})\.worldspace\.host$/.exec(host)?.[1];
+                if (!world) throw new Error("Unsupported world address");
+                const payload = { product, world };
+                const license = await licenseRequest("/status?" + new URLSearchParams(payload));
                 const text = await bridge.get(scene, file);
                 const saved = text ? JSON.parse(text) : null;
                 if (saved?.product === product && saved.worldId === info.worldId &&
-                    Number.isFinite(saved.expiresAt) && typeof saved.active === "boolean") {
-                    record = saved;
+                    Number.isFinite(saved.expiresAt)) {
+                    record = { ...saved, active: license.active === true };
                 }
                 const owner = info.canWrite === true;
+                if (license.active === true) record = { active: true };
                 if (!record && owner) {
-                    const trial = { product, worldId: info.worldId, expiresAt: Date.now() + trialMilliseconds, active: false };
+                    const trial = { product, worldId: info.worldId, expiresAt: Date.now() + trialMilliseconds };
                     await bridge.set(scene, file, JSON.stringify(trial));
                     record = trial;
                 }
                 let message;
                 if (write && owner && !record.active) {
-                    const entered = normalizeCode(enteredCode || code.value);
-                    const inTestWorld = new URL(info.url).origin === testWorld;
-                    if (inTestWorld && entered === normalizeCode(testCode)) {
-                        const activated = { ...record, active: true };
-                        await bridge.set(scene, file, JSON.stringify(activated));
-                        record = activated;
-                        enteredCode = "";
-                        code.value = "";
+                    const entered = String(enteredCode || code.value || "").trim();
+                    if (!entered) {
+                        message = "Enter a test code";
                     } else {
-                        const state = canPlay() ? "Trial" : "Locked";
-                        const reason = !inTestWorld ? "code is for world 31773b" :
-                            entered ? "code does not match" : "no code was received";
-                        message = state + " · " + reason;
+                        const challenge = await licenseRequest("/challenge", { ...payload, code: entered });
+                        let activation = challenge;
+                        if (challenge.ticket) {
+                            await bridge.set(scene, challenge.file, challenge.nonce);
+                            activation = await licenseRequest("/activate", { ...payload, ticket: challenge.ticket });
+                        }
+                        if (activation.active === true) {
+                            record = { active: true };
+                            enteredCode = "";
+                            code.value = "";
+                        } else {
+                            const reason = activation.error === "ownership_not_verified" ?
+                                "Ownership proof not found" : "Test code rejected";
+                            message = (canPlay() ? "Trial" : "Locked") + " · " + reason;
+                        }
                     }
                 }
 
